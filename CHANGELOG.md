@@ -7,6 +7,8 @@ and this project adheres to
 
 ## Unreleased
 
+## [0.5.2] - 2026-11-30
+
 ### Fixed
 
 - The image installs its binary on `PATH` under its own name,
@@ -17,10 +19,9 @@ and this project adheres to
 
 ### Deprecated
 
-- `/app` in the image is now a link to the binary, kept for one release so
-  that a `command: ["/app"]` and `kubectl exec ... -- /app status` keep
-  working. The release after this one removes it: call
-  `kfklease-scaler` by name.
+- `/app` in the image is now a link to the binary, kept so that a
+  `command: ["/app"]` and `kubectl exec ... -- /app status` keep working.
+  0.6.0 removes it: call `kfklease-scaler` by name.
 
 ## [0.5.1] - 2026-11-20
 
