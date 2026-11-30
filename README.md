@@ -200,7 +200,7 @@ on their targets' `scale`, list pods); pull secrets go in
 `imagePullSecrets`, not on the `default` ServiceAccount. See
 [docs/install.md](docs/install.md#the-handover). `kfklease-scaler status`
 prints who holds each lease, read from the topic, from anywhere that
-reaches Kafka (`kubectl exec deploy/kfklease -- /app status` in a scaler's
+reaches Kafka (`kubectl exec deploy/kfklease -- kfklease-scaler status` in a scaler's
 pod); see
 [docs/install.md](docs/install.md#standby-and-the-status-command).
 

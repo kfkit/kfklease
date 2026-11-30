@@ -558,8 +558,8 @@ create_topic() {
 # or lets them go on. A frozen scaler reads nothing, writes nothing and
 # answers neither KEDA nor its probes; the liveness probe gives it 30 s.
 scalers() {
-  # The binary is /app in the scaler image and in the workload's: find the
-  # scaler containers by name. shellcheck: expanded in the node's shell.
+  # The scaler image and the workload's come from one Dockerfile and both
+  # carry /app: find the scaler containers by name. shellcheck: expanded in the node's shell.
   # shellcheck disable=SC2016
   # Fails if there was none to signal.
   docker compose exec -T "$1" sh -c 'n=0; for c in $(crictl ps -q --name "^scaler$"); do

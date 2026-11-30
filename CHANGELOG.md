@@ -7,6 +7,21 @@ and this project adheres to
 
 ## Unreleased
 
+### Fixed
+
+- The image installs its binary on `PATH` under its own name,
+  `/usr/local/bin/kfklease-scaler`, and that is its entrypoint, so the
+  documented `kubectl exec ... -- kfklease-scaler status` works in a
+  scaler's pod. An image built with `PKG=./examples/heartbeat` installs
+  `heartbeat` the same way.
+
+### Deprecated
+
+- `/app` in the image is now a link to the binary, kept for one release so
+  that a `command: ["/app"]` and `kubectl exec ... -- /app status` keep
+  working. The release after this one removes it: call
+  `kfklease-scaler` by name.
+
 ## [0.5.1] - 2026-11-20
 
 ### Added

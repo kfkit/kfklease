@@ -39,8 +39,12 @@ lint:
 	test/e2e/selftest.sh
 	test/changes-selftest.sh
 
+# Both images the Dockerfile builds, and the check that each binary runs by
+# its name and as /app.
 image:
 	docker build -t $(SCALER_IMAGE) .
+	docker build -t $(HEARTBEAT_IMAGE) --build-arg PKG=./examples/heartbeat .
+	test/image-test.sh $(SCALER_IMAGE) $(HEARTBEAT_IMAGE)
 
 # The chart's tests. Needs helm, or Docker for the alpine/helm image.
 chart-test:
