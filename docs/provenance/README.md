@@ -8,17 +8,18 @@ to. The commit dates, the signatures on the tags and the entries in
 `sum.golang.org` are the earlier evidence; this proof does not depend on any
 of them, nor on GitHub.
 
-The file as it is now, with v0.1.0 and v0.5.1, was stamped on 2026-11-20
-and is attested in Bitcoin blocks 976704, 976709 and 976724; the proof
-that was pending in 1b9123d is upgraded with them.
+The file as it is now, with v0.1.0 and v0.5.2, was stamped on 2026-11-30.
+Its proof is pending: the calendars have it, and `ots upgrade` attaches it
+to a Bitcoin block a few hours later (see [Timestamping](#timestamping)).
 
 The files as they were before are in the history with their proofs. The
 one with v0.1.0 and v0.3.0 is attested in Bitcoin blocks 969313 and 969317
 (2026-09-30) and stays the evidence for the first release; the one with
-v0.1.0 and v0.5.0, in blocks 976616, 976629, 976646 and 976662:
+v0.1.0 and v0.5.0, in blocks 976616, 976629, 976646 and 976662; the one
+with v0.1.0 and v0.5.1, in blocks 976704, 976709 and 976724:
 
 ```bash
-c=3f775ce   # v0.1.0 and v0.3.0; be5e31c for v0.1.0 and v0.5.0
+c=3f775ce   # v0.1.0 and v0.3.0; be5e31c for v0.5.0, da544f2 for v0.5.1
 git show $c:docs/provenance/release-hashes.txt > release-hashes.txt
 git show $c:docs/provenance/release-hashes.txt.ots > release-hashes.txt.ots
 ```
