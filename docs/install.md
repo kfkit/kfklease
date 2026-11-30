@@ -764,7 +764,7 @@ of the workload runs.
 part in it:
 
 ```bash
-kubectl -n kfklease exec deploy/kfklease -- /app status
+kubectl -n kfklease exec deploy/kfklease -- kfklease-scaler status
 ```
 
 ```json
