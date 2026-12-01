@@ -582,9 +582,10 @@ restarted_ready() {
 
 scenario_recreate() {
   echo "== recreate: the lease topic is deleted and created again; the other cluster's scalers come back first and wait the takeover delay"
-  local h o since restarts pods tr overlap configs
+  local h o since restarts pods tr overlap configs=() line
   begin || return
-  mapfile -t configs < <(topic_configs)
+  # One element per line, so one per setting. Not mapfile: bash 3.2 has none.
+  while IFS= read -r line; do configs+=("$line"); done < <(topic_configs)
   (( ${#configs[@]} > 0 )) || fail "no settings read from the lease topic" || return
   pods=$(kc "$o" -n "$NS" get pods -l "$SCALER_PODS" -o name | wc -l)
   restarts=$(( $(scaler_restarts "$o") + pods ))

@@ -36,6 +36,7 @@ lint:
 	else \
 		echo 'lint: shellcheck is not installed, the scripts are NOT checked (CI checks them)' >&2; \
 	fi
+	test/bash3-check.sh
 	test/e2e/selftest.sh
 	test/changes-selftest.sh
 
