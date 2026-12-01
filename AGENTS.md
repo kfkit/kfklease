@@ -111,8 +111,10 @@ ways of handing secrets to the scaler.
   back to the `alpine/helm` image (`test/lib.sh`) and render the chart by
   absolute path (a relative path from `test/e2e` is taken for a repository
   name).
-- Scripts are bash. On a zsh host, `$var` does not word-split: run them,
-  do not paste them.
+- Scripts are bash, down to the 3.2 of macOS: no `mapfile`, no
+  associative arrays, no `${x,,}`. `test/bash3-check.sh`, in `make lint`,
+  searches for the constructs it knows; CI's newer bash would not notice.
+  On a zsh host, `$var` does not word-split: run them, do not paste them.
 
 ## CI and releases
 

@@ -44,7 +44,10 @@ also runs by itself: `build-image.sh` (the scaler and the heartbeat images,
 as tarballs k3s imports on boot and straight into a running cluster),
 `smoke.sh` (up and readiness checks), `deploy.sh <cluster>` (the chart plus
 the test workload) and `scenarios.sh [name...]`. The stand stays up after
-a run, passed or failed.
+a run, passed or failed; a scenario that leaves something on it the next
+one must not find (`scaler-down`: the Service's selector, the partition)
+puts it back when the run fails or is interrupted. The scripts run on bash
+3.2, the `/bin/bash` of macOS.
 
 The broker's address and ports, its SASL user and the image names are in
 `.env`: compose reads it, the scripts do through `lib.sh`, which holds the

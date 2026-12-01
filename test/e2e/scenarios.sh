@@ -415,7 +415,7 @@ redeploy() {
 
 scenario_replicas() {
   echo "== replicas: N = 3 where the lease is held, 0 elsewhere, and a failover"
-  local h o t since
+  local h o t since tr
   begin || return
   want=3
   redeploy "$want"
@@ -423,7 +423,8 @@ scenario_replicas() {
   echo "   ${h} scaled to ${want} in ${t}s without moving the lease"
   runs "$o" 0 || fail "standby is running the workload" || return
   ./partition.sh cut "$h"
-  echo "   ${h} -> ${o}: $(transition "$h" "$o" "$TAKEOVER") (ttl ${TTL}s, ${want} replicas)"
+  tr=$(transition "$h" "$o" "$TAKEOVER") || return
+  echo "   ${h} -> ${o}: ${tr} (ttl ${TTL}s, ${want} replicas)"
   ./partition.sh heal "$h"
   watch_exclusive
   [[ $(holder) == "$o" && $(running "$o") == "$want" ]] || fail "${o} does not run ${want} replicas after the heal" || return
@@ -435,23 +436,55 @@ scenario_replicas() {
 }
 
 # no_endpoint <cluster> succeeds if kube-proxy refuses connections to the
-# gRPC port of the scaler's Service.
+# gRPC port of the scaler's Service. It leaves what iptables said in
+# ipt_rc, ipt_out and ipt_err, for endpoint_report: declare them local in
+# the caller.
 no_endpoint() {
+  local err
+  err=$(mktemp)
+  ipt_rc=0
+  ipt_out=$(docker compose exec -T "$1" iptables -t filter -S 2>"$err") || ipt_rc=$?
+  ipt_err=$(<"$err")
+  rm -f "$err"
   # Not a pipe into grep -q: with pipefail, an early exit is a failure.
-  grep -qF "${NS}/${RELEASE}:grpc has no endpoints" <<<"$(docker compose exec -T "$1" iptables -t filter -S)"
+  (( ipt_rc == 0 )) && grep -qF "${NS}/${RELEASE}:grpc has no endpoints" <<<"$ipt_out"
+}
+
+# endpoint_report <cluster> prints, when the wait for kube-proxy's rule ran
+# out, what the cluster had: the Service's selector, its EndpointSlices,
+# and what the last iptables run of no_endpoint said, a command that failed
+# told apart from a rule that is not there.
+endpoint_report() {
+  local c=$1
+  {
+    echo "   ${c}: selector of service ${RELEASE}: $(kc "$c" -n "$NS" get service "$RELEASE" -o jsonpath='{.spec.selector}' 2>&1)"
+    echo "   ${c}: its EndpointSlices:"
+    kc "$c" -n "$NS" get endpointslices -l "kubernetes.io/service-name=${RELEASE}" -o yaml 2>&1 | sed 's/^/     /'
+    echo "   ${c}: iptables -t filter -S: exit ${ipt_rc}, stderr: ${ipt_err:-(empty)}"
+    if (( ipt_rc != 0 )); then
+      echo "   ${c}: the command FAILED: whether kube-proxy has the rule is not known"
+    elif [[ -z $ipt_out ]]; then
+      echo "   ${c}: the command printed nothing: whether kube-proxy has the rule is not known"
+    else
+      echo "   ${c}: the command printed $(wc -l <<<"$ipt_out" | tr -d ' ') rules, none says ${NS}/${RELEASE}:grpc has no endpoints; those that name ${NS}/${RELEASE}:"
+      grep -F "${NS}/${RELEASE}" <<<"$ipt_out" | sed 's/^/     /' || echo "     (none)"
+    fi
+  } >&2
 }
 
 # scaler_service <cluster> on|off adds a selector term no pod has to the
 # scaler's Service, or takes it away. Off, the Service has no endpoint and
 # kube-proxy refuses new connections to it: what KEDA sees when the scaler
-# pod is gone. Waits until kube-proxy has the rule.
+# pod is gone. Waits until kube-proxy has the rule, and says what it found
+# when that does not happen.
 scaler_service() {
-  local cluster=$1
+  local cluster=$1 ipt_rc=0 ipt_out="" ipt_err=""
   case "$2" in
     off)
       kc "$cluster" -n "$NS" patch service "$RELEASE" --type=merge \
         -p '{"spec":{"selector":{"kfklease-e2e/scaler-down":"true"}}}' >/dev/null
-      wait_until 30 "kube-proxy kept the scaler's endpoint" no_endpoint "$cluster" || return
+      wait_until 30 "kube-proxy kept the scaler's endpoint" no_endpoint "$cluster" \
+        || { endpoint_report "$cluster"; return 1; }
       ;;
     on)
       kc "$cluster" -n "$NS" patch service "$RELEASE" --type=merge \
@@ -460,21 +493,35 @@ scaler_service() {
   esac
 }
 
+# scaler_back <cluster> undoes what scaler-down did to the cluster: heals
+# the partition and gives the scaler's Service back its selector. Both are
+# tried, whatever the first one does.
+scaler_back() {
+  local rc=0
+  ./partition.sh heal "$1" || rc=$?
+  scaler_service "$1" on || rc=$?
+  return "$rc"
+}
+
 scenario_scaler_down() {
   echo "== scaler-down: the holder's scaler is gone, its workload pods are not"
-  local h o since
+  local h o since tr
   begin || return
   # The scaler goes without a word, as with a lost node: KEDA can no longer
   # reach it, it can no longer reach Kafka, and it is killed, which writes
   # no release and resets KEDA's open connection to it. The kubelet's
   # restart of the container reaches neither. Only the fallback can stop
   # the holder's workload now; without it this times out.
-  scaler_service "$h" off
+  # Whatever ends the run from here, the stand gets the Service and the
+  # network back.
+  undo=(scaler_back "$h")
+  scaler_service "$h" off || return
   ./partition.sh cut "$h"
   docker compose exec -T "$h" sh -c 'crictl stop --timeout 0 $(crictl ps -q --name "^scaler$")' >/dev/null
-  echo "   ${h} -> ${o}: $(transition "$h" "$o" "$TAKEOVER") (ttl ${TTL}s, cooldown ${COOLDOWN}s)"
-  ./partition.sh heal "$h"
-  scaler_service "$h" on
+  tr=$(transition "$h" "$o" "$TAKEOVER") || return
+  echo "   ${h} -> ${o}: ${tr} (ttl ${TTL}s, cooldown ${COOLDOWN}s)"
+  scaler_back "$h"
+  undo=()
   watch_exclusive
   [[ $(holder) == "$o" ]] || fail "lease moved back after the scaler returned" || return
   heartbeats "$since"
@@ -582,9 +629,10 @@ restarted_ready() {
 
 scenario_recreate() {
   echo "== recreate: the lease topic is deleted and created again; the other cluster's scalers come back first and wait the takeover delay"
-  local h o since restarts pods tr overlap configs
+  local h o since restarts pods tr overlap configs=() line
   begin || return
-  mapfile -t configs < <(topic_configs)
+  # One element per line, so one per setting. Not mapfile: bash 3.2 has none.
+  while IFS= read -r line; do configs+=("$line"); done < <(topic_configs)
   (( ${#configs[@]} > 0 )) || fail "no settings read from the lease topic" || return
   pods=$(kc "$o" -n "$NS" get pods -l "$SCALER_PODS" -o name | wc -l)
   restarts=$(( $(scaler_restarts "$o") + pods ))
@@ -683,11 +731,23 @@ fi
 # with the next one. So the loop clears `current` only when a scenario
 # returns, and a run that ends with a scenario still current has failed.
 current=""
+# A scenario that changes the stand in a way the next one must not inherit
+# puts the command that undoes it in `undo` and empties it once it has put
+# things back itself. A run that ends before that, failed or interrupted,
+# runs the command on the way out and still exits nonzero.
+undo=()
 on_exit() {
   local rc=$?
   [[ -z $current ]] || fail "scenario ${current} did not finish (exit ${rc})" || true
+  if (( ${#undo[@]} > 0 )); then
+    echo "   undoing: ${undo[*]}" >&2
+    "${undo[@]}" || fail "could not undo: ${undo[*]}" || true
+  fi
 }
 trap on_exit EXIT
+# Interrupted, the run exits, so that on_exit runs.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 for s in "$@"; do
   current=$s
   "scenario_${s//-/_}"
